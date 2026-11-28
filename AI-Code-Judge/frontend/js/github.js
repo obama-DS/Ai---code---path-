@@ -118,7 +118,7 @@ function renderLangBreakdown(langs) {
 
 function renderDistChart(files) {
   const canvas = document.getElementById('dist-chart');
-  if (!canvas || !files.length) return;
+  if (!canvas || !files.length || !ensureChartsAvailable()) return;
 
   const buckets = { '0-49': 0, '50-64': 0, '65-79': 0, '80-89': 0, '90-100': 0 };
   files.forEach(f => {

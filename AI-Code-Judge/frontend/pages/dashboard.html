@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard — AI Code Judge</title>
+  <title>Dashboard — INSAREVIUW</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -17,13 +17,15 @@
     <div class="container">
       <a href="../index.html" class="navbar-brand">
         <div class="brand-icon">⚖</div>
-        AI Code Judge
+        INSAREVIUW
       </a>
       <ul class="navbar-nav">
         <li><a href="../index.html">Home</a></li>
         <li><a href="judge.html">Judge</a></li>
         <li><a href="dashboard.html" class="active">Dashboard</a></li>
         <li><a href="history.html">History</a></li>
+        <li><a href="github.html">GitHub</a></li>
+        <li><a href="admin.html">Admin</a></li>
       </ul>
       <div class="navbar-actions" id="auth-area"></div>
     </div>
@@ -174,15 +176,24 @@
           <!-- Activity heatmap -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">📅 Activity (13 weeks)</span>
+              <span class="card-title">📅 Activity &amp; Streaks (13 weeks)</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="demo-streaks-btn">Voir les séries démo</button>
+            </div>
+            <div id="demo-badge" class="badge text-muted hidden" style="margin-bottom:10px;">
+              Données de démonstration — séries fictives, pas une activité réelle
             </div>
             <div class="heatmap-grid" id="heatmap-grid"></div>
-            <div style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:0.72rem;color:var(--text-muted);">
+            <div class="streak-summary" id="streak-summary">
+              <span>Current <strong id="streak-current">0 days</strong></span>
+              <span>Longest <strong id="streak-longest">0 days</strong></span>
+            </div>
+            <div class="heatmap-legend" id="heatmap-legend">
               <span>Less</span>
-              <div style="width:10px;height:10px;border-radius:2px;background:var(--border);"></div>
-              <div style="width:10px;height:10px;border-radius:2px;background:rgba(108,99,255,0.25);"></div>
-              <div style="width:10px;height:10px;border-radius:2px;background:rgba(108,99,255,0.5);"></div>
-              <div style="width:10px;height:10px;border-radius:2px;background:var(--accent);"></div>
+              <div class="legend-swatch"></div>
+              <div class="legend-swatch level-1"></div>
+              <div class="legend-swatch level-2"></div>
+              <div class="legend-swatch level-3"></div>
+              <div class="legend-swatch level-4"></div>
               <span>More</span>
             </div>
           </div>
@@ -196,7 +207,7 @@
   </main>
 
   <footer class="footer">
-    <div class="container">AI Code Judge — built to make you a better developer</div>
+    <div class="container">INSAREVIUW — built to make you a better developer</div>
   </footer>
 
   <div id="toast-container"></div>

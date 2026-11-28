@@ -8,20 +8,24 @@ from flask_jwt_extended import (
 
 from database.database import db
 from backend.models.user import User
-from backend.utils.validators import validate_register_request, validate_login_request
+from backend.utils.validators import (
+    as_text, validate_register_request, validate_login_request
+)
 
 auth_bp = Blueprint("auth", __name__)
 
 
 @auth_bp.post("/register")
 def register():
-    data   = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     errors = validate_register_request(data)
     if errors:
         return jsonify({"error": errors[0]}), 400
 
-    username = data["username"].strip()
-    email    = data["email"].strip().lower()
+    username = as_text(data["username"]).strip()
+    email    = as_text(data["email"]).strip().lower()
 
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "An account with that email already exists."}), 409
@@ -31,9 +35,9 @@ def register():
     user = User(
         username   = username,
         email      = email,
-        first_name = data.get("first_name", "").strip() or None,
+        first_name = as_text(data.get("first_name")).strip() or None,
     )
-    user.set_password(data["password"])
+    user.set_password(as_text(data["password"]))
 
     db.session.add(user)
     db.session.commit()
@@ -44,16 +48,20 @@ def register():
 
 @auth_bp.post("/login")
 def login():
-    data   = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     errors = validate_login_request(data)
     if errors:
         return jsonify({"error": errors[0]}), 400
 
-    email = data["email"].strip().lower()
-    user  = User.query.filter_by(email=email).first()
+    identifier = as_text(data["email"]).strip()
+    user = User.query.filter_by(email=identifier.lower()).first()
+    if not user:
+        user = User.query.filter_by(username=identifier).first()
 
-    if not user or not user.check_password(data["password"]):
-        return jsonify({"error": "Invalid email or password."}), 401
+    if not user or not user.check_password(as_text(data["password"])):
+        return jsonify({"error": "Invalid email/username or password."}), 401
 
     token = create_access_token(identity=str(user.id))
     return jsonify({"token": token, "user": user.to_dict()}), 200

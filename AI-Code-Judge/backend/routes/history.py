@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from database.database import db
 from backend.models.judgment import Judgment
+from backend.utils.security import jwt_required_optional
 
 history_bp = Blueprint("history", __name__)
 
@@ -57,16 +58,20 @@ def delete_judgment(judgment_id):
 
 
 @history_bp.post("/commit")
+@jwt_required_optional
 def record_commit():
     """Called by the auto-commit watcher after a git commit + judgment."""
     from backend.models.commit import Commit
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     required = ("file_name", "commit_hash", "commit_message")
     if not all(data.get(k) for k in required):
         return jsonify({"error": f"Required fields: {', '.join(required)}"}), 400
 
+    user = getattr(request, "current_user", None)
     commit = Commit(
-        user_id        = data.get("user_id"),
+        user_id        = user.id if user else None,
         file_name      = data["file_name"],
         commit_hash    = data["commit_hash"],
         commit_message = data["commit_message"],

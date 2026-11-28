@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login — AI Code Judge</title>
+  <title>Login — INSAREVIUW</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -140,7 +140,7 @@
   <div class="auth-box">
     <div class="auth-logo">
       <div class="logo-icon">⚖</div>
-      <h1>AI Code Judge</h1>
+      <h1>INSAREVIUW</h1>
       <p>Your personal AI code reviewer</p>
     </div>
 
@@ -150,21 +150,21 @@
 
       <div id="login-error" class="alert alert-error hidden">
         <span>⚠</span>
-        <span id="login-error-msg">Invalid email or password.</span>
+        <span id="login-error-msg">Invalid email/username or password.</span>
       </div>
 
       <form id="login-form" novalidate>
         <div class="form-group">
-          <label class="form-label" for="email">Email</label>
+          <label class="form-label" for="email">Email or Username</label>
           <div class="input-icon-wrap">
             <span class="input-icon">✉</span>
             <input
-              type="email"
+              type="text"
               id="email"
               name="email"
               class="form-input"
-              placeholder="you@example.com"
-              autocomplete="email"
+              placeholder="you@example.com or username"
+              autocomplete="username"
               required
             />
           </div>

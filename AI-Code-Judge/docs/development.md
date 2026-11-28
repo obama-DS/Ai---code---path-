@@ -46,15 +46,16 @@ Copy-Item .env.example .env
 python backend/app.py
 ```
 
-Runs at `http://127.0.0.1:5000`.
+Run this command from the `AI-Code-Judge` project folder. The Flask server
+serves both the API and frontend at `http://127.0.0.1:5000`.
 
 The SQLite database is created automatically at `database/judge.db`.
 
----
+On Windows, you can start the backend by opening `start.bat` from the project
+folder. Then open `http://127.0.0.1:5000/` in your browser.
 
-## Open the frontend
-
-Open `frontend/index.html` directly in a browser, or use the Live Server extension in VS Code.
+If you open `frontend/index.html` directly or use a separate static server, the
+Flask backend must still be running for login, registration, and API features.
 
 ---
 
@@ -68,6 +69,14 @@ Or point it at a specific project:
 
 ```powershell
 node auto-commit/watcher.js C:\Projects\my-project
+```
+
+If you want watched judgments to appear in your account history, copy your JWT from the browser after logging in and set `AICJ_API_TOKEN` in `.env`. The watcher also honours `API_BASE` if the backend runs on a different port.
+
+For a non-default backend port, set `window.AICJ_API_BASE` in the page before `main.js` loads:
+
+```html
+<script>window.AICJ_API_BASE = 'http://127.0.0.1:5099';</script>
 ```
 
 ---

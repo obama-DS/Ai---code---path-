@@ -1,6 +1,11 @@
 """
 conftest.py — Pytest fixtures shared across all tests.
 """
+import os
+
+# Importing backend.app creates its module-level app; keep that in memory.
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
 import pytest
 
 from backend.config import TestingConfig
@@ -12,6 +17,21 @@ from database.database import db as _db
 # this cache, a second registration attempt would return 409 and yield an
 # empty token.
 _REGISTERED_USERS = {}
+
+
+@pytest.fixture(scope="session", autouse=True)
+def static_ai_only():
+    """Keep the suite deterministic: never call a real AI provider."""
+    keys = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY")
+    saved = {key: os.environ.get(key) for key in keys}
+    for key in keys:
+        os.environ[key] = ""
+    yield
+    for key, value in saved.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 
 @pytest.fixture(scope="session")

@@ -69,6 +69,7 @@ class TestingConfig(Config):
     DEBUG = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     JWT_ACCESS_TOKEN_EXPIRES = 300  # 5 min for tests
+    RATE_LIMIT_PER_MINUTE = 10_000  # tests must not trip the shared-IP limiter
 
 
 class ProductionConfig(Config):

@@ -66,8 +66,9 @@ const Storage = {
 
 // ─── API Client ───────────────────────────────────────────────────────────────
 
-// Overridable backend URL. Set window.AICJ_API_BASE before this script loads
-// (e.g. in the page <head>) if your Flask server runs on another host/port.
+// The frontend is static, so it needs an explicit API fallback. Live Server,
+// file://, and Flask all work with the same default; override with
+// window.AICJ_API_BASE before this script loads for a custom backend port.
 const API_BASE = window.AICJ_API_BASE || 'http://127.0.0.1:5000';
 
 /**
@@ -111,14 +112,24 @@ const Api = {
     } catch {
       // fetch throws TypeError on network failures, CORS blocks, and aborts.
       throw new ApiError(
-        'Cannot reach the server. Make sure Flask is running on port 5000.',
+        'We could not connect to the account service. Start the Flask app and try again.',
         { network: true }
       );
     }
 
     if (!res.ok) {
       const payload = await res.json().catch(() => null);
-      const msg = payload?.error || `HTTP ${res.status} ${res.statusText}`.trim();
+      const msg = payload?.error || payload?.msg || `HTTP ${res.status} ${res.statusText}`.trim();
+
+      if (res.status === 401) {
+        const page = location.pathname.split('/').pop();
+        if (!['login.html', 'register.html'].includes(page)) {
+          Storage.remove('token');
+          Storage.remove('user');
+          location.href = `login.html?next=${encodeURIComponent(page)}`;
+        }
+      }
+
       throw new ApiError(msg, { status: res.status });
     }
 
@@ -249,6 +260,47 @@ const LANG_COLORS = [
   '#6c63ff','#22d3a0','#ffd166','#38bdf8',
   '#f472b6','#fb923c','#a3e635','#e879f9',
 ];
+
+/** Map a backend judgment to the shape used by the history/dashboard views. */
+function normalizeJudgment(j) {
+  return {
+    id:        j.id,
+    file:      `untitled.${LANG_EXTENSIONS[j.language] || j.language}`,
+    language:  j.language,
+    code:      j.code || '',
+    score:     j.score,
+    result:    j.result || {},
+    timestamp: j.created_at,
+  };
+}
+
+/** Fetch every page of the current user's judgments. */
+async function fetchAllJudgments() {
+  const items = [];
+  let page = 1;
+  let pages = 1;
+
+  do {
+    const data = await Api.get(`/api/history/?page=${page}&per_page=100`);
+    items.push(...(data.items || []).map(normalizeJudgment));
+    pages = data.pages || 1;
+    page += 1;
+  } while (page <= pages);
+
+  return items;
+}
+
+let chartWarningShown = false;
+
+/** Guard chart rendering when the CDN is unavailable. */
+function ensureChartsAvailable() {
+  if (typeof Chart !== 'undefined') return true;
+  if (!chartWarningShown) {
+    chartWarningShown = true;
+    showToast('Charts are unavailable right now.', 'warning');
+  }
+  return false;
+}
 
 function langIcon(lang) {
   return LANG_ICONS[lang?.toLowerCase()] || '📄';

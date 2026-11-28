@@ -4,29 +4,36 @@
 
 // ─── Backend connectivity check ───────────────────────────────────────────────
 // Run on login/register pages so the user gets an early warning if Flask is down.
-(async function checkBackend() {
+async function checkBackend() {
   const pages = ['login.html', 'register.html'];
   const current = location.pathname.split('/').pop();
   if (!pages.includes(current)) return;
 
   try {
     await Api.get('/api/health');
-    // Backend is up — nothing to do
+    document.getElementById('backend-warning')?.remove();
   } catch {
+    if (document.getElementById('backend-warning')) return;
+
     const warn = document.createElement('div');
+    warn.id = 'backend-warning';
     warn.className = 'alert alert-warning';
     warn.style.cssText = 'margin-bottom:16px;';
-    warn.innerHTML = '<span>⚠</span><span>Flask server is not running. Start it with <code style="font-family:var(--font-mono);font-size:0.85em;">python backend/app.py</code> before logging in.</span>';
+    warn.setAttribute('role', 'status');
+
+    const message = document.createElement('span');
+    message.textContent = 'We could not connect to the account service. Start the Flask app with start.bat from the project folder, then refresh this page.';
+    warn.appendChild(message);
+
     const card = document.querySelector('.auth-card');
     if (card) card.insertBefore(warn, card.firstChild);
   }
-})();
-
-// ─── Redirect already-logged-in users ─────────────────────────────────────────
-// Allow staying on the page to switch accounts via login.html?switch=1
-if (Auth.isLoggedIn() && !new URLSearchParams(location.search).has('switch')) {
-  location.href = nextPage('dashboard.html');
 }
+
+checkBackend();
+
+// The login and register forms stay available even when a token is saved, so
+// users can always sign in as a different account instead of being redirected.
 
 // ─── Password toggle ──────────────────────────────────────────────────────────
 
@@ -85,11 +92,11 @@ if (loginForm) {
     const errWrap = document.getElementById('login-error');
     const errMsg  = document.getElementById('login-error-msg');
 
-    const email    = document.getElementById('email').value.trim();
-    const password = document.getElementById('password').value;
+    const identifier = document.getElementById('email').value.trim();
+    const password   = document.getElementById('password').value;
 
     // Client-side validation
-    if (!email || !password) {
+    if (!identifier || !password) {
       errMsg.textContent = 'Please fill in all fields.';
       errWrap.classList.remove('hidden');
       return;
@@ -99,7 +106,7 @@ if (loginForm) {
     errWrap.classList.add('hidden');
 
     try {
-      const data = await Api.post('/api/auth/login', { email, password });
+      const data = await Api.post('/api/auth/login', { email: identifier, password });
       Storage.set('user', data.user);
       Storage.set('token', data.token);
       setLoading(btn, false, 'Sign In');
@@ -109,10 +116,12 @@ if (loginForm) {
     } catch (err) {
       // Distinguish network errors from API errors
       const msg = err.network
-        ? 'Cannot reach the server. Make sure Flask is running on port 5000.'
-        : (err.message || 'Invalid email or password.');
+        ? 'We could not connect to the account service. Start the Flask app and try again.'
+        : (err.message || 'Invalid email/username or password.');
       errMsg.textContent = msg;
       errWrap.classList.remove('hidden');
+    } finally {
+      // Always re-enable, even if an unexpected error occurs.
       setLoading(btn, false, 'Sign In');
     }
   });
@@ -169,10 +178,11 @@ if (registerForm) {
       setTimeout(() => { location.href = dest; }, 600);
     } catch (err) {
       const msg = err.network
-        ? 'Cannot reach the server. Make sure Flask is running on port 5000.'
+        ? 'We could not connect to the account service. Start the Flask app and try again.'
         : (err.message || 'Registration failed. Try again.');
       errMsg.textContent = msg;
       errWrap.classList.remove('hidden');
+    } finally {
       setLoading(btn, false, 'Create Account');
     }
   });

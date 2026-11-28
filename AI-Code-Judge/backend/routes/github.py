@@ -12,8 +12,10 @@ github_bp = Blueprint("github", __name__)
 
 @github_bp.post("/analyse")
 def analyse():
-    data    = request.get_json(silent=True) or {}
-    repo_url = data.get("url", "").strip()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
+    repo_url = str(data.get("url") or "").strip()
 
     if not repo_url:
         return jsonify({"error": "url is required."}), 400

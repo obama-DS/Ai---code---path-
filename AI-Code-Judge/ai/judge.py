@@ -12,7 +12,7 @@ import os
 from ai.prompts import SYSTEM_PROMPTS, build_user_prompt
 from ai.parser  import parse_ai_response
 from backend.services.code_analyzer import analyze
-from backend.services.scoring       import calculate_scores
+from backend.services.scoring       import calculate_scores, critical_score_cap
 
 
 # ─── Public entry point ───────────────────────────────────────────────────────
@@ -31,11 +31,22 @@ def judge_code(language: str, code: str, personality: str = "friendly") -> dict:
     ai_result = _call_ai(language, code, personality, static_issues)
 
     if ai_result:
-        # AI succeeded — surface any static security issues it may have missed
-        existing = {i["title"] for i in ai_result.get("security_issues", [])}
+        # AI succeeded — surface any static findings it may have missed.
+        existing_security = {i["title"] for i in ai_result.get("security_issues", [])}
         for issue in analysis.security_issues:
-            if issue.title not in existing:
-                ai_result["security_issues"].append(vars(issue))
+            if issue.title not in existing_security:
+                ai_result.setdefault("security_issues", []).append(vars(issue))
+
+        existing_bugs = {i["title"] for i in ai_result.get("bugs", [])}
+        for issue in analysis.bug_issues:
+            if issue.title not in existing_bugs:
+                ai_result.setdefault("bugs", []).append(vars(issue))
+
+        # Static findings are factual; an AI response cannot talk its way
+        # past a critical security flaw or a known bug pattern.
+        cap = critical_score_cap(analysis)
+        if ai_result.get("overall_score", 0) > cap:
+            ai_result["overall_score"] = cap
         return ai_result
 
     # 3. Static-only fallback

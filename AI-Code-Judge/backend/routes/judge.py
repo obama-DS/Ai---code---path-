@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify
 
 from database.database import db
 from backend.models.judgment import Judgment
-from backend.utils.validators import validate_judge_request
+from backend.utils.validators import as_text, validate_judge_request
 from backend.utils.security import sanitize_code, jwt_required_optional
 from ai.judge import judge_code
 
@@ -22,7 +22,7 @@ def judge():
 
     language    = data["language"].lower().strip()
     code        = sanitize_code(data["code"])
-    personality = data.get("personality", "friendly")
+    personality = as_text(data.get("personality", "friendly")).strip()
 
     # Run the full pipeline
     result = judge_code(language, code, personality)

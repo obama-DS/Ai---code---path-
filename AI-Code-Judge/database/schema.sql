@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- AI Code Judge — SQLite reference schema
+-- INSAREVIUW — SQLite reference schema
 -- This file is for documentation / manual inspection only.
 -- Tables are created automatically by SQLAlchemy via database.py.
 -- ─────────────────────────────────────────────────────────────────────────────

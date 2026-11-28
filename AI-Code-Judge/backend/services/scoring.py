@@ -33,6 +33,10 @@ SEVERITY_PENALTY = {
     "info":   0.1,
 }
 
+# A critical flaw must not be averaged away by good style elsewhere.
+# Number of high-severity security issues -> maximum overall score.
+SECURITY_SCORE_CAPS = {4: 30, 2: 45, 1: 60}
+
 
 # ─── Public entry point ───────────────────────────────────────────────────────
 
@@ -54,11 +58,36 @@ def calculate_scores(result: "AnalysisResult") -> dict:
     # Clamp each to [0, 10]
     scores = {k: max(0, min(10, round(v, 1))) for k, v in scores.items()}
 
-    # Weighted average → 0-100
+    # Weighted average → 0-100, then hard cap for critical findings
     overall = sum(scores[cat] * WEIGHTS[cat] for cat in WEIGHTS) * 10
+    overall = min(overall, critical_score_cap(result))
     overall = max(0, min(100, round(overall)))
 
     return {"scores": scores, "overall_score": overall}
+
+
+def critical_score_cap(result: "AnalysisResult") -> int:
+    """Return the highest overall score allowed for this code's critical issues."""
+    cap = 100
+
+    high_security = sum(
+        1 for i in result.security_issues if i.severity == "high"
+    )
+    for threshold in sorted(SECURITY_SCORE_CAPS, reverse=True):
+        if high_security >= threshold:
+            cap = min(cap, SECURITY_SCORE_CAPS[threshold])
+            break
+
+    high_other = sum(
+        1 for i in result.issues
+        if i.severity == "high" and i.category != "security"
+    )
+    if high_other >= 2:
+        cap = min(cap, 55)
+    elif high_other == 1:
+        cap = min(cap, 70)
+
+    return cap
 
 
 # ─── Category scorers ─────────────────────────────────────────────────────────
@@ -131,9 +160,6 @@ def _score_maintainability(r: "AnalysisResult") -> float:
 
 def _score_bug_risk(r: "AnalysisResult") -> float:
     score = 10.0
-    bug_issues = [i for i in r.issues if i.category == "quality"]
-    high_count = sum(1 for i in bug_issues if i.severity == "high")
-    score -= high_count * 2.0
-    med_count = sum(1 for i in bug_issues if i.severity == "medium")
-    score -= med_count * 1.0
+    for issue in r.bug_issues:
+        score -= SEVERITY_PENALTY.get(issue.severity, 0.5)
     return score

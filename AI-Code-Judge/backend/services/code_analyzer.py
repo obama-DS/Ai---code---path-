@@ -84,16 +84,36 @@ def analyze(code: str, language: str) -> AnalysisResult:
         _check_cpp(code, lines, result)
 
     # Universal checks (apply to all languages)
-    _check_universal(code, lines, result)
+    _check_universal(code, lines, result, language)
 
     return result
 
 
 # ─── Universal checks ─────────────────────────────────────────────────────────
 
-def _check_universal(code: str, lines: List[str], result: AnalysisResult):
+def _check_universal(code: str, lines: List[str], result: AnalysisResult, language: str):
+    lang = language.lower()
+    in_multiline_text = False
+
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
+
+        # Track docstrings / block comments so their prose is not judged as code.
+        ignore_statement = in_multiline_text
+        if lang == "python":
+            quote_toggles = line.count('"""') + line.count("'''")
+            if quote_toggles % 2 == 1:
+                in_multiline_text = not in_multiline_text
+                ignore_statement = True
+        else:
+            start = line.find('/*')
+            end   = line.find('*/')
+            if start != -1 and (end == -1 or end < start):
+                in_multiline_text = True
+            if in_multiline_text:
+                ignore_statement = True
+                if end != -1 and end > start:
+                    in_multiline_text = False
 
         # TODO / FIXME comments
         if re.search(r'\bTODO\b', line, re.IGNORECASE):
@@ -107,6 +127,14 @@ def _check_universal(code: str, lines: List[str], result: AnalysisResult):
                 title="FIXME comment",
                 description="FIXME comment indicates a known bug that has not been addressed.",
                 severity="low", line=i, category="maintainability"
+            ))
+
+        # Random words pasted into the editor are not valid statements.
+        if not ignore_statement and _looks_like_random_statement(stripped, lang):
+            result.issues.append(Issue(
+                title="Random or invalid statement",
+                description="This line is a bare sequence of words that does not form a valid statement. Remove it or turn it into a comment.",
+                severity="high", line=i, category="quality"
             ))
 
         # Hardcoded credentials
@@ -214,7 +242,7 @@ def _check_python(code: str, lines: List[str], result: AnalysisResult):
             ))
 
         # Poor variable names (single letter except i/j/k/x/y/n)
-        if re.search(r'\b([a-wz])\s*=\s*', stripped) and not stripped.startswith('#'):
+        if re.search(r'\b([a-hlm-wz])\s*=\s*', stripped) and not stripped.startswith('#'):
             result.issues.append(Issue(
                 title="Short variable name",
                 description="Single-letter variable names (excluding loop counters) hurt readability.",
@@ -262,7 +290,7 @@ def _check_js(code: str, lines: List[str], result: AnalysisResult):
                 severity="low", line=i, category="quality"
             ))
 
-        if re.search(r'==(?!=)', line):
+        if re.search(r'(?<![=!])==(?!=)', line):
             result.issues.append(Issue(
                 title="Loose equality (==)",
                 description="Use === for strict equality to avoid unexpected type coercion.",
@@ -345,24 +373,70 @@ def _check_cpp(code: str, lines: List[str], result: AnalysisResult):
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
+STATEMENT_STARTERS = {
+    "import", "from", "export", "class", "def", "async", "await", "return",
+    "yield", "raise", "throw", "if", "elif", "else", "for", "while", "do",
+    "switch", "case", "default", "try", "except", "catch", "finally", "with",
+    "as", "in", "is", "not", "and", "or", "pass", "break", "continue",
+    "global", "nonlocal", "del", "delete", "assert", "new", "var", "let",
+    "const", "public", "private", "protected", "static", "final", "void",
+    "int", "float", "double", "char", "bool", "boolean", "str", "string",
+    "long", "short", "unsigned", "signed", "auto", "sizeof", "typedef",
+    "struct", "enum", "union", "namespace", "using", "template", "typename",
+    "this", "super", "null", "none", "nil", "true", "false",
+}
+
+KNOWN_BARE_WORDS = {
+    "result", "value", "data", "item", "items", "name", "count", "total",
+    "index", "key", "row", "obj", "self", "cls", "args", "kwargs", "error",
+    "exc", "flag", "config", "options", "response", "request", "client",
+    "server", "model", "user", "print", "len", "range",
+}
+
+
+def _looks_like_random_statement(text: str, lang: str) -> bool:
+    """Detect bare words pasted as code, e.g. 'my random wrong words'."""
+    if not text:
+        return False
+    if text.startswith('#') or text.startswith('//') or text.startswith('/*') or text.startswith('*'):
+        return False
+
+    cleaned = text[:-1].strip() if text.endswith(';') else text
+    tokens = cleaned.split()
+    if not tokens:
+        return False
+    if not all(re.fullmatch(r'[A-Za-z_]\w*', token) for token in tokens):
+        return False
+
+    if tokens[0].lower() in STATEMENT_STARTERS:
+        return False
+
+    if len(tokens) == 1:
+        word = tokens[0]
+        return word not in KNOWN_BARE_WORDS and len(word) >= 8
+
+    return True
+
+
 def _has_comments(code: str, language: str) -> bool:
     lang = language.lower()
     if lang == "python":
-        return bool(re.search(r'#|"""', code))
-    return bool(re.search(r'//|/\*', code))
+        return "#" in code or '"""' in code or "'''" in code
+    return "//" in code or "/*" in code
 
 
 def _max_nesting(lines: List[str], language: str) -> int:
     """Count maximum indentation depth as a nesting proxy."""
     lang      = language.lower()
     max_depth = 0
+    depth     = 0
     for line in lines:
         if not line.strip():
             continue
         if lang == "python":
             depth = (len(line) - len(line.lstrip())) // 4
         else:
-            depth = line.count('{') - line.count('}')
+            depth = max(0, depth + line.count('{') - line.count('}'))
         max_depth = max(max_depth, depth)
     return max_depth
 

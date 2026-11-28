@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Judge My Code — AI Code Judge</title>
+  <title>Judge My Code — INSAREVIUW</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -17,13 +17,15 @@
     <div class="container">
       <a href="../index.html" class="navbar-brand">
         <div class="brand-icon">⚖</div>
-        AI Code Judge
+        INSAREVIUW
       </a>
       <ul class="navbar-nav">
         <li><a href="../index.html">Home</a></li>
         <li><a href="judge.html" class="active">Judge</a></li>
         <li><a href="dashboard.html">Dashboard</a></li>
         <li><a href="history.html">History</a></li>
+        <li><a href="github.html">GitHub</a></li>
+        <li><a href="admin.html">Admin</a></li>
       </ul>
       <div class="navbar-actions" id="auth-area"></div>
     </div>
@@ -114,22 +116,18 @@
             </div>
             <div class="personality-grid" id="personality-grid">
               <div class="personality-card selected" data-personality="friendly" tabindex="0" role="button" aria-pressed="true">
-                <div class="p-icon">😊</div>
                 <div class="p-name">Friendly</div>
                 <div class="p-desc">Encouraging & supportive</div>
               </div>
               <div class="personality-card" data-personality="professional" tabindex="0" role="button" aria-pressed="false">
-                <div class="p-icon">👔</div>
                 <div class="p-name">Professional</div>
                 <div class="p-desc">Formal & precise</div>
               </div>
               <div class="personality-card" data-personality="brutal" tabindex="0" role="button" aria-pressed="false">
-                <div class="p-icon">💀</div>
                 <div class="p-name">Brutal</div>
                 <div class="p-desc">Blunt & merciless</div>
               </div>
               <div class="personality-card" data-personality="hacker" tabindex="0" role="button" aria-pressed="false">
-                <div class="p-icon">🖥</div>
                 <div class="p-name">Hacker</div>
                 <div class="p-desc">Technical & cryptic</div>
               </div>
@@ -215,6 +213,9 @@
             <button class="btn btn-primary" id="save-result-btn" style="width:100%;justify-content:center;padding:12px;">
               💾 Save to History
             </button>
+            <p class="text-muted" style="text-align:center;font-size:0.8rem;margin-top:-8px;">
+              Results are saved automatically to your account when you are signed in.
+            </p>
           </div>
           <!-- /results-panel -->
 
@@ -227,7 +228,7 @@
   </main>
 
   <footer class="footer">
-    <div class="container">AI Code Judge — built to make you a better developer</div>
+    <div class="container">INSAREVIUW — built to make you a better developer</div>
   </footer>
 
   <div id="toast-container"></div>

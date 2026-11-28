@@ -76,7 +76,7 @@ async function loadOverview() {
 
 function renderLangChart(langs) {
   const canvas = document.getElementById('lang-chart');
-  if (!canvas) return;
+  if (!canvas || !ensureChartsAvailable()) return;
 
   const entries = Object.entries(langs).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const labels  = entries.map(([l]) => l);

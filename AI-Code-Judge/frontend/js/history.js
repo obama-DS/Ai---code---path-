@@ -6,8 +6,8 @@
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
-let allJudgments  = Storage.get('judgments', []);
-let filtered      = [...allJudgments];
+let allJudgments  = [];
+let filtered      = [];
 let sortCol       = 'date';
 let sortDir       = 'desc';
 let currentPage   = 1;
@@ -15,47 +15,19 @@ const PAGE_SIZE   = 15;
 let selectedRows  = [];   // stores judgment ids (max 2)
 let detailTarget  = null; // id of item shown in detail modal
 
-// ─── Seed demo data if empty ──────────────────────────────────────────────────
+/** Load full detail (including code) on demand for modals. */
+async function ensureDetail(id) {
+  const j = allJudgments.find(x => x.id === id);
+  if (!j || j.code) return j;
 
-if (allJudgments.length === 0) {
-  const langs = ['python','javascript','typescript','java','go'];
-  const files = ['app.py','index.js','auth.ts','Main.java','main.go','utils.py','api.js'];
-  const now   = Date.now();
-
-  for (let i = 19; i >= 0; i--) {
-    const lang  = langs[i % langs.length];
-    const score = Math.floor(40 + Math.random() * 55);
-    const prev  = i < 19 ? allJudgments[allJudgments.length - 1]?.score : null;
-    allJudgments.push({
-      id: now - i * 3600000,
-      file: files[i % files.length],
-      language: lang,
-      code: `# Demo code for ${files[i % files.length]}\nprint("hello world")`,
-      score,
-      result: {
-        overall_score: score,
-        scores: {
-          quality:         Math.floor(score / 11),
-          readability:     Math.floor(score / 10),
-          security:        Math.floor(score / 12),
-          performance:     Math.floor(score / 10),
-          maintainability: Math.floor(score / 11),
-          bug_risk:        Math.floor(score / 10),
-        },
-        bugs: score < 60
-          ? [{ title: 'Missing error handling', severity: 'medium', description: 'Function does not handle exceptions.', line: 3 }]
-          : [],
-        security_issues: score < 50
-          ? [{ title: 'Hardcoded credentials', severity: 'high', description: 'Sensitive value appears in source code.' }]
-          : [],
-        suggestions: ['Use more descriptive variable names.', 'Add docstrings to functions.'],
-        verdict: score >= 70 ? 'Decent work overall. A few things to tighten up.' : 'Several issues need attention before this is production-ready.',
-      },
-      timestamp: new Date(now - i * 3600000).toISOString(),
-    });
+  try {
+    const detail = await Api.get(`/api/history/${id}`);
+    j.code   = detail.code || '';
+    j.result = detail.result || j.result;
+  } catch {
+    // Keep the summary already loaded if detail fetching fails.
   }
-  Storage.set('judgments', allJudgments);
-  filtered = [...allJudgments];
+  return j;
 }
 
 // ─── Filter & Sort ────────────────────────────────────────────────────────────
@@ -264,14 +236,24 @@ document.getElementById('history-tbody')?.addEventListener('change', e => {
 });
 
 document.getElementById('select-all')?.addEventListener('change', e => {
-  const checked = e.target.checked;
-  document.querySelectorAll('.row-check').forEach(cb => {
-    cb.checked = checked;
-    const id = parseInt(cb.dataset.id);
-    if (checked && !selectedRows.includes(id)) selectedRows.push(id);
-    if (!checked) selectedRows = [];
-  });
-  if (selectedRows.length > 2) selectedRows = selectedRows.slice(0, 2);
+  const checks = [...document.querySelectorAll('.row-check')];
+  if (!e.target.checked) {
+    selectedRows = [];
+    checks.forEach(cb => cb.checked = false);
+  } else {
+    // Compare accepts exactly two rows. Select the first two and keep the
+    // header checkbox honest instead of showing more selected rows than we use.
+    selectedRows = [];
+    checks.forEach((cb, idx) => {
+      const keep = idx < 2;
+      cb.checked = keep;
+      if (keep) selectedRows.push(parseInt(cb.dataset.id));
+    });
+    e.target.checked = checks.length <= 2;
+    if (checks.length > 2) {
+      showToast('Compare uses the first 2 rows. Select specific rows to choose others.', 'info');
+    }
+  }
   updateCompareUI();
 });
 
@@ -287,6 +269,13 @@ function updateCompareUI() {
     const b = allJudgments.find(j => j.id === selectedRows[1]);
     document.getElementById('compare-a-name').textContent = a?.file || '—';
     document.getElementById('compare-b-name').textContent = b?.file || '—';
+
+    // The sticky navbar can cover the header button once the page is scrolled.
+    // Bring it back into view so the enabled button is always clickable.
+    const rect = btn.getBoundingClientRect();
+    if (rect.top < 70 || rect.bottom > window.innerHeight) {
+      btn.scrollIntoView({ block: 'center' });
+    }
   } else {
     banner.classList.add('hidden');
   }
@@ -320,23 +309,28 @@ document.getElementById('history-tbody')?.addEventListener('click', e => {
   }
 });
 
-function deleteJudgment(id) {
+async function deleteJudgment(id) {
   if (!confirm('Delete this judgment?')) return;
-  allJudgments = allJudgments.filter(j => j.id !== id);
-  Storage.set('judgments', allJudgments);
-  filtered = filtered.filter(j => j.id !== id);
-  selectedRows = selectedRows.filter(x => x !== id);
-  renderTable();
-  updateCompareUI();
-  showToast('Judgment deleted.', 'info');
+
+  try {
+    await Api.delete(`/api/history/${id}`);
+    allJudgments = allJudgments.filter(j => j.id !== id);
+    filtered = filtered.filter(j => j.id !== id);
+    selectedRows = selectedRows.filter(x => x !== id);
+    renderTable();
+    updateCompareUI();
+    showToast('Judgment deleted.', 'info');
+  } catch (err) {
+    showToast(`Could not delete judgment: ${err.message}`, 'error');
+  }
 }
 
 // ─── Detail Modal ─────────────────────────────────────────────────────────────
 
 const detailModal = document.getElementById('detail-modal');
 
-function openDetailModal(id) {
-  const j = allJudgments.find(x => x.id === id);
+async function openDetailModal(id) {
+  const j = await ensureDetail(id);
   if (!j) return;
   detailTarget = id;
 
@@ -448,12 +442,19 @@ document.getElementById('modal-delete-btn')?.addEventListener('click', () => {
 
 const compareModal = document.getElementById('compare-modal');
 
-function openCompareModal(idA, idB) {
-  const a = allJudgments.find(j => j.id === idA);
-  const b = allJudgments.find(j => j.id === idB);
-  if (!a || !b) return;
-
+async function openCompareModal(idA, idB) {
+  // Never stack two overlays, and show feedback while details are fetched.
+  detailModal?.classList.remove('open');
   const body = document.getElementById('compare-body');
+  body.innerHTML = '<p class="text-muted" style="padding:20px;text-align:center;">Loading comparison…</p>';
+  compareModal.classList.add('open');
+
+  const [a, b] = await Promise.all([ensureDetail(idA), ensureDetail(idB)]);
+  if (!a || !b) {
+    compareModal.classList.remove('open');
+    return;
+  }
+
   body.innerHTML = '';
 
   [a, b].forEach(j => {
@@ -502,8 +503,6 @@ function openCompareModal(idA, idB) {
       </div>
     `;
   }
-
-  compareModal.classList.add('open');
 }
 
 document.getElementById('do-compare-btn')?.addEventListener('click', () => {
@@ -534,6 +533,15 @@ compareModal?.addEventListener('click', e => {
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
-if (Auth.requireLogin()) {
+(async function initHistory() {
+  if (!Auth.requireLogin()) return;
+
+  try {
+    allJudgments = await fetchAllJudgments();
+  } catch (err) {
+    showToast(`Could not load history: ${err.message}`, 'error');
+  }
+
+  filtered = [...allJudgments];
   applyFilters();
-}
+})();

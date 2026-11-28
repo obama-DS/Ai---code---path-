@@ -104,3 +104,64 @@ def test_security_score_penalised():
     result = analyze(DIRTY_PYTHON, "python")
     scores = calculate_scores(result)
     assert scores["scores"]["security"] < 5
+
+
+def test_single_critical_issue_caps_overall_score():
+    result = analyze("def run(value):\n    eval(value)\n", "python")
+    assert calculate_scores(result)["overall_score"] <= 60
+
+
+def test_multiple_critical_issues_score_low():
+    scores = calculate_scores(analyze(DIRTY_PYTHON, "python"))
+    assert scores["overall_score"] < 50
+
+
+def test_bug_risk_counts_low_and_info_issues():
+    result = analyze("x = 1\nprint(x)\n", "python")
+    assert calculate_scores(result)["scores"]["bug_risk"] < 10
+
+
+def test_random_words_heavily_penalised():
+    clean = calculate_scores(analyze(CLEAN_PYTHON, "python"))["overall_score"]
+    broken_code = CLEAN_PYTHON + "\nrandom wrong words here\n"
+    broken = calculate_scores(analyze(broken_code, "python"))["overall_score"]
+    assert broken <= 70
+    assert clean - broken >= 15
+
+
+def test_comment_words_are_not_penalised():
+    code = CLEAN_PYTHON + "\n# random wrong words here\n"
+    analysis = analyze(code, "python")
+    assert not any(i.title == "Random or invalid statement" for i in analysis.issues)
+    clean = calculate_scores(analyze(CLEAN_PYTHON, "python"))["overall_score"]
+    assert calculate_scores(analysis)["overall_score"] >= clean
+
+
+def test_docstring_words_are_not_penalised():
+    code = '"""random wrong words here"""\nvalue = 1\n'
+    analysis = analyze(code, "python")
+    assert not any(i.title == "Random or invalid statement" for i in analysis.issues)
+
+
+def test_js_strict_equality_not_flagged():
+    result = analyze("if (a === b) {}\nif (a !== b) {}\n", "javascript")
+    assert not any(i.title == "Loose equality (==)" for i in result.issues)
+
+
+def test_js_loose_equality_flagged():
+    result = analyze("if (a == b) {}\n", "javascript")
+    assert any(i.title == "Loose equality (==)" for i in result.issues)
+
+
+def test_python_loop_counters_not_flagged():
+    result = analyze("for i in range(3):\n    x = i\n    j = 2\n", "python")
+    assert not any(i.title == "Short variable name" for i in result.issues)
+
+
+def test_non_python_nesting_is_cumulative():
+    code = "function f() {\nif (a) {\nfor (;;) {\nwhile (b) {\nif (c) {\nx();\n}\n}\n}\n}\n}\n"
+    assert analyze(code, "javascript").max_nesting >= 5
+
+
+def test_single_quote_docstring_counts_as_comment():
+    assert analyze("'''\nDoc\n'''\nvalue = 1\n", "python").has_comments

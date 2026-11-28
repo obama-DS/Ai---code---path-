@@ -17,6 +17,9 @@ module.exports = {
   // Flask API base URL
   apiBase: process.env.API_BASE || 'http://127.0.0.1:5000',
 
+  // Optional JWT so auto-judged code appears in that account's history
+  apiToken: process.env.AICJ_API_TOKEN || '',
+
   // Paths to watch (comma-separated in .env, or default to cwd)
   watchPaths: (process.env.WATCH_PATHS || '.').split(',').map(p => p.trim()),
 

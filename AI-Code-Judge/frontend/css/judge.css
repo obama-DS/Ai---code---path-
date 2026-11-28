@@ -1,5 +1,5 @@
 /* =============================================
-   AI CODE JUDGE — Judge Page Styles
+   INSAREVIUW — Judge Page Styles
    ============================================= */
 
 /* --- Page Layout --- */
@@ -225,7 +225,6 @@
   background: rgba(108,99,255,0.1);
 }
 
-.personality-card .p-icon { font-size: 1.4rem; margin-bottom: 4px; }
 .personality-card .p-name {
   font-size: 0.8rem;
   font-weight: 600;

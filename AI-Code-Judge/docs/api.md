@@ -26,7 +26,8 @@ Returns API info.
 **Returns:** `201` `{ "token": "...", "user": {...} }`
 
 ### `POST /api/auth/login`
-**Body:** `{ "email": "...", "password": "..." }`
+**Body:** `{ "email": "you@example.com or username", "password": "..." }`
+The `email` field also accepts a username.
 **Returns:** `200` `{ "token": "...", "user": {...} }`
 
 ### `GET /api/auth/me`
@@ -83,7 +84,7 @@ Full judgment detail including code.
 Delete a judgment.
 
 ### `POST /api/history/commit`
-Called by the auto-commit watcher.
+Called by the auto-commit watcher. Send a JWT when available so the commit and judgment belong to that account; a `user_id` in the body is ignored.
 ```json
 {
   "file_name":      "app.py",
@@ -113,3 +114,31 @@ Returns aggregated dashboard data:
   "category_averages": { "quality": 7.8, "security": 9.1, ... }
 }
 ```
+
+---
+
+## GitHub — `/api/github`
+
+### `POST /api/github/analyse`
+**Body:** `{ "url": "https://github.com/owner/repo" }`
+
+Analyses public source files and returns repository metadata, per-file scores, language counts, and recurring issues.
+
+---
+
+## Admin — `/api/admin` *(admin JWT required)*
+
+### `GET /api/admin/overview`
+Platform-wide totals, language counts, and recent activity.
+
+### `GET /api/admin/users?page=1&per_page=25&q=alex`
+Paginated users with judgment counts.
+
+### `DELETE /api/admin/users/<id>`
+Delete a non-admin user and their data.
+
+### `POST /api/admin/users/<id>/make-admin`
+Promote a user to admin.
+
+### `GET /api/admin/judgments?page=1&per_page=25`
+Paginated judgments across all users.

@@ -8,6 +8,8 @@
 let monacoEditor    = null;
 let selectedPersonality = 'friendly';
 let lastResult      = null;
+let fallbackReady   = false;
+let pendingRejudge  = null;
 
 // ─── Monaco Editor setup ──────────────────────────────────────────────────────
 
@@ -27,40 +29,65 @@ function initMonaco() {
     paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.46.0/min/vs' }
   });
 
-  require(['vs/editor/editor.main'], () => {
-    monacoEditor = monaco.editor.create(
-      document.getElementById('monaco-container'),
-      {
-        value: getDefaultSnippet('python'),
-        language: 'python',
-        theme: 'vs-dark',
-        fontSize: 14,
-        fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-        fontLigatures: true,
-        lineNumbers: 'on',
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        automaticLayout: true,
-        tabSize: 4,
-        wordWrap: 'on',
-        padding: { top: 12, bottom: 12 },
-        renderLineHighlight: 'line',
-        smoothScrolling: true,
-      }
-    );
-
-    monacoEditor.onDidChangeModelContent(updateEditorStats);
-    updateEditorStats();
+  require(['vs/editor/editor.main'], onMonacoReady, () => {
+    window.MonacoLoadFailed = true;
+    showFallbackTextarea();
   });
+}
+
+function onMonacoReady() {
+  const lang = langSelect?.value || 'python';
+  monacoEditor = monaco.editor.create(
+    document.getElementById('monaco-container'),
+    {
+      value: pendingRejudge?.code || getDefaultSnippet(lang),
+      language: MONACO_LANG_MAP[lang] || lang,
+      theme: 'vs-dark',
+      fontSize: 14,
+      fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+      fontLigatures: true,
+      lineNumbers: 'on',
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+      tabSize: 4,
+      wordWrap: 'on',
+      padding: { top: 12, bottom: 12 },
+      renderLineHighlight: 'line',
+      smoothScrolling: true,
+    }
+  );
+
+  monacoEditor.onDidChangeModelContent(updateEditorStats);
+  updateEditorStats();
+  consumePendingRejudge();
 }
 
 function showFallbackTextarea() {
   document.getElementById('monaco-container').classList.add('hidden');
   const ta = document.getElementById('code-textarea');
   ta.classList.remove('hidden');
-  ta.value = getDefaultSnippet('python');
-  ta.addEventListener('input', updateEditorStats);
+
+  if (!fallbackReady) {
+    fallbackReady = true;
+    ta.value = pendingRejudge?.code || getDefaultSnippet(langSelect?.value || 'python');
+    ta.addEventListener('input', updateEditorStats);
+  }
+
   updateEditorStats();
+  consumePendingRejudge();
+}
+
+function consumePendingRejudge() {
+  if (!pendingRejudge) return;
+  const { code, language } = pendingRejudge;
+  pendingRejudge = null;
+
+  if (language && langSelect) {
+    langSelect.value = language;
+    langSelect.dispatchEvent(new Event('change'));
+  }
+  setCode(code);
 }
 
 function getCode() {
@@ -146,6 +173,10 @@ document.getElementById('personality-grid')?.addEventListener('keydown', e => {
 document.getElementById('judge-btn')?.addEventListener('click', runJudge);
 
 async function runJudge() {
+  // History is account-scoped, so only judge while signed in. Otherwise the
+  // result is saved without an owner and can never appear in the user's history.
+  if (!Auth.requireLogin()) return;
+
   const code     = getCode().trim();
   const language = langSelect?.value || 'python';
 
@@ -171,18 +202,7 @@ async function runJudge() {
     });
 
     lastResult = { ...result, language, code, timestamp: new Date().toISOString() };
-    renderResults(lastResult);
-
-    // Save to local history
-    Storage.push('judgments', {
-      id: Date.now(),
-      file: `untitled.${LANG_EXTENSIONS[language] || language}`,
-      language,
-      code: code.slice(0, 2000), // store first 2000 chars
-      score: result.overall_score,
-      result,
-      timestamp: new Date().toISOString(),
-    });
+    await renderResults(lastResult);
 
   } catch (err) {
     showJudgeError(err.message || 'Something went wrong while judging. Please try again.');
@@ -193,7 +213,7 @@ async function runJudge() {
 
 // ─── Results rendering ────────────────────────────────────────────────────────
 
-function renderResults(data) {
+async function renderResults(data) {
   const score    = data.overall_score ?? 0;
   const scores   = data.scores        ?? {};
   const bugs     = data.bugs          ?? [];
@@ -212,16 +232,19 @@ function renderResults(data) {
   document.getElementById('score-label').textContent = scoreLabel(score);
   document.getElementById('score-label').style.color = scoreColor(score);
 
-  // Score change vs previous
-  const judgments = Storage.get('judgments', []);
-  if (judgments.length >= 2) {
-    const prev = judgments[1]?.score;
-    if (prev !== undefined) {
-      const delta = score - prev;
-      const wrap  = document.getElementById('score-change-wrap');
-      const sign  = delta > 0 ? '+' : '';
-      const cls   = delta > 0 ? 'text-green' : delta < 0 ? 'text-red' : 'text-muted';
-      wrap.innerHTML = `<span class="badge ${delta >= 0 ? 'badge-green' : 'badge-red'}">${sign}${delta} vs last</span>`;
+  // Score change vs previous (history is server-side)
+  const wrap = document.getElementById('score-change-wrap');
+  if (wrap && Auth.isLoggedIn()) {
+    try {
+      const history = await Api.get('/api/history/?per_page=2');
+      const prev    = history.items?.[1]?.score;
+      if (prev !== undefined) {
+        const delta = score - prev;
+        const sign  = delta > 0 ? '+' : '';
+        wrap.innerHTML = `<span class="badge ${delta >= 0 ? 'badge-green' : 'badge-red'}">${sign}${delta} vs last</span>`;
+      }
+    } catch {
+      // The delta is optional; the result itself is already rendered.
     }
   }
 
@@ -317,8 +340,17 @@ function renderIssueList(listId, badgeId, items, type) {
 
 document.getElementById('save-result-btn')?.addEventListener('click', () => {
   if (!lastResult) return;
-  showToast('Saved to history!', 'success');
-  // In a real app this would POST to /api/history
+  if (!Auth.requireLogin()) return;
+
+  // The judgment was already persisted by POST /api/judge. Confirm the real ID
+  // and open History so the user can see the saved row immediately.
+  if (!lastResult.judgment_id) {
+    showToast('This result could not be confirmed in history.', 'warning');
+    return;
+  }
+
+  showToast(`Saved to history #${lastResult.judgment_id}.`, 'success');
+  setTimeout(() => { location.href = 'history.html'; }, 500);
 });
 
 // ─── UI helpers ───────────────────────────────────────────────────────────────
@@ -399,5 +431,13 @@ console.log(result);
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
+
+pendingRejudge = Storage.get('rejudge_code');
+if (pendingRejudge?.code) {
+  Storage.remove('rejudge_code');
+  showToast('Loaded code from history.', 'info');
+} else {
+  pendingRejudge = null;
+}
 
 initMonaco();

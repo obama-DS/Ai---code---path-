@@ -1,5 +1,5 @@
 /* =============================================
-   AI CODE JUDGE — Dashboard Styles
+   INSAREVIUW — Dashboard Styles
    ============================================= */
 
 .dashboard-page {
@@ -344,7 +344,36 @@
   transition: background var(--transition);
 }
 
-.heatmap-cell.level-1 { background: rgba(108,99,255,0.25); }
-.heatmap-cell.level-2 { background: rgba(108,99,255,0.5); }
-.heatmap-cell.level-3 { background: rgba(108,99,255,0.75); }
-.heatmap-cell.level-4 { background: var(--accent); }
+.heatmap-cell.level-1 { background: rgba(34,211,160,0.25); }
+.heatmap-cell.level-2 { background: rgba(34,211,160,0.5); }
+.heatmap-cell.level-3 { background: rgba(34,211,160,0.75); }
+.heatmap-cell.level-4 { background: var(--green); }
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.legend-swatch { width: 10px; height: 10px; border-radius: 2px; background: var(--border); }
+.legend-swatch.level-1 { background: rgba(34,211,160,0.25); }
+.legend-swatch.level-2 { background: rgba(34,211,160,0.5); }
+.legend-swatch.level-3 { background: rgba(34,211,160,0.75); }
+.legend-swatch.level-4 { background: var(--green); }
+
+.streak-summary {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.streak-summary strong {
+  margin-left: 4px;
+  color: var(--green);
+  font-weight: 600;
+}

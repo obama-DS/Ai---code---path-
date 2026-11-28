@@ -2,6 +2,7 @@
 parser.py — Safely parse the AI's JSON response.
 Falls back gracefully when the model returns malformed output.
 """
+import copy
 import json
 import re
 from typing import Any
@@ -33,7 +34,7 @@ def parse_ai_response(raw: str) -> dict:
     """
     data = _extract_json(raw)
     if data is None:
-        return dict(_DEFAULTS)
+        return copy.deepcopy(_DEFAULTS)
 
     return _validate(data)
 
@@ -67,7 +68,7 @@ def _extract_json(raw: str) -> dict | None:
 
 def _validate(data: dict) -> dict:
     """Ensure all required keys exist and values are within valid ranges."""
-    result = dict(_DEFAULTS)
+    result = copy.deepcopy(_DEFAULTS)
 
     result["overall_score"] = _clamp(
         _int(data.get("overall_score"), 50), 0, 100

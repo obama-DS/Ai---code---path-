@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 # Load .env before anything else
 load_dotenv(PROJECT_ROOT / ".env")
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from flask_limiter import Limiter
@@ -34,7 +34,11 @@ from database.database import db, init_db
 
 def create_app(config=None) -> Flask:
     """Application factory."""
-    app = Flask(__name__, static_folder=None)
+    app = Flask(
+        __name__,
+        static_folder=str(PROJECT_ROOT / "frontend"),
+        static_url_path="",
+    )
 
     # ── Configuration ────────────────────────────────────────────────────────
     cfg = config or get_config()
@@ -75,8 +79,10 @@ def create_app(config=None) -> Flask:
     # ── Core routes ──────────────────────────────────────────────────────────
     @app.route("/")
     def index():
+        if request.accept_mimetypes.best == "text/html":
+            return app.send_static_file("index.html")
         return jsonify({
-            "name":    "AI Code Judge API",
+            "name":    "INSAREVIUW API",
             "version": "1.0.0",
             "status":  "running",
         })

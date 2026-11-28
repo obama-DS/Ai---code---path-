@@ -49,6 +49,14 @@ def test_login_success(client, registered_user):
     assert "token" in res.get_json()
 
 
+def test_login_by_username(client, registered_user):
+    res = client.post("/api/auth/login", json={
+        "email": "testuser", "password": "password123"
+    })
+    assert res.status_code == 200
+    assert res.get_json()["user"]["username"] == "testuser"
+
+
 def test_login_wrong_password(client, registered_user):
     res = client.post("/api/auth/login", json={
         "email": "test@example.com", "password": "wrongpassword"

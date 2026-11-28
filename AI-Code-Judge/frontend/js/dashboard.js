@@ -1,16 +1,18 @@
 /**
  * dashboard.js — Dashboard page logic
- * Reads judgment history from localStorage and renders stats, charts, and heatmap.
+ * Reads judgment history and aggregates from the API and renders stats, charts, and heatmap.
  */
 
 // ─── Load data ────────────────────────────────────────────────────────────────
 
-const judgments = Storage.get('judgments', []);
+let judgments = [];
+let stats     = null;
+let demoActivity = false;
 
 // ─── Stats cards ─────────────────────────────────────────────────────────────
 
 function renderStats() {
-  const total = judgments.length;
+  const total = stats?.total ?? judgments.length;
   document.getElementById('stat-total').textContent = total;
   document.getElementById('stat-total-change').textContent =
     total === 0 ? 'No judgments yet' : `${total} judgment${total !== 1 ? 's' : ''} total`;
@@ -18,9 +20,9 @@ function renderStats() {
   if (total === 0) return;
 
   const scores  = judgments.map(j => j.score);
-  const avg     = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-  const best    = Math.max(...scores);
-  const worst   = Math.min(...scores);
+  const avg     = stats?.average_score ?? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  const best    = stats?.best_score    ?? Math.max(...scores);
+  const worst   = stats?.worst_score   ?? Math.min(...scores);
   const bestJ   = judgments.find(j => j.score === best);
   const worstJ  = judgments.find(j => j.score === worst);
 
@@ -91,7 +93,7 @@ function buildScoreChartData(rangeDays) {
 
 function initScoreChart(rangeDays = 7) {
   const canvas = document.getElementById('score-chart');
-  if (!canvas) return;
+  if (!canvas || !ensureChartsAvailable()) return;
 
   const { labels, scores } = buildScoreChartData(rangeDays);
 
@@ -169,12 +171,15 @@ document.querySelectorAll('.chart-tab').forEach(btn => {
 
 function initCategoryChart() {
   const canvas = document.getElementById('category-chart');
-  if (!canvas || judgments.length === 0) return;
+  if (!canvas || judgments.length === 0 || !ensureChartsAvailable()) return;
 
   const keys   = ['quality','readability','security','performance','maintainability','bug_risk'];
   const labels = ['Quality','Readability','Security','Performance','Maintainability','Bug Risk'];
 
   const avgs = keys.map(key => {
+    if (stats?.category_averages?.[key] !== undefined) {
+      return stats.category_averages[key];
+    }
     const vals = judgments
       .map(j => j.result?.scores?.[key])
       .filter(v => v !== undefined);
@@ -257,10 +262,14 @@ function renderLanguageStats() {
   if (!container || judgments.length === 0) return;
 
   const counts = {};
-  judgments.forEach(j => {
-    const lang = j.language || 'unknown';
-    counts[lang] = (counts[lang] || 0) + 1;
-  });
+  if (stats?.languages && Object.keys(stats.languages).length) {
+    Object.assign(counts, stats.languages);
+  } else {
+    judgments.forEach(j => {
+      const lang = j.language || 'unknown';
+      counts[lang] = (counts[lang] || 0) + 1;
+    });
+  }
 
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   const max    = sorted[0][1];
@@ -293,19 +302,23 @@ function renderCommonProblems() {
   const container = document.getElementById('problem-list');
   if (!container || judgments.length === 0) return;
 
-  const counts = {};
-  judgments.forEach(j => {
-    const issues = [
-      ...(j.result?.bugs            ?? []),
-      ...(j.result?.security_issues ?? []),
-    ];
-    issues.forEach(issue => {
-      const key = issue.title || issue.type || 'Unknown';
-      counts[key] = (counts[key] || 0) + 1;
+  let sorted;
+  if (stats?.common_problems?.length) {
+    sorted = stats.common_problems.map(p => [p.title, p.count]).slice(0, 7);
+  } else {
+    const counts = {};
+    judgments.forEach(j => {
+      const issues = [
+        ...(j.result?.bugs            ?? []),
+        ...(j.result?.security_issues ?? []),
+      ];
+      issues.forEach(issue => {
+        const key = issue.title || issue.type || 'Unknown';
+        counts[key] = (counts[key] || 0) + 1;
+      });
     });
-  });
-
-  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 7);
+    sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 7);
+  }
   if (sorted.length === 0) return;
 
   container.innerHTML = '';
@@ -325,9 +338,9 @@ function renderCommonProblems() {
 function renderInsights() {
   if (judgments.length === 0) return;
 
-  const allBugs = judgments.reduce((sum, j) => sum + (j.result?.bugs?.length ?? 0), 0);
-  const allSec  = judgments.reduce((sum, j) => sum + (j.result?.security_issues?.length ?? 0), 0);
-  const allSug  = judgments.reduce((sum, j) => sum + (j.result?.suggestions?.length ?? 0), 0);
+  const allBugs = stats?.bugs_total       ?? judgments.reduce((sum, j) => sum + (j.result?.bugs?.length ?? 0), 0);
+  const allSec  = stats?.security_total   ?? judgments.reduce((sum, j) => sum + (j.result?.security_issues?.length ?? 0), 0);
+  const allSug  = stats?.suggestions_total ?? judgments.reduce((sum, j) => sum + (j.result?.suggestions?.length ?? 0), 0);
 
   const el = id => document.getElementById(id);
   if (el('insight-bugs'))        el('insight-bugs').textContent        = allBugs;
@@ -347,18 +360,92 @@ function renderInsights() {
   }
 }
 
-// ─── Activity heatmap ─────────────────────────────────────────────────────────
+// ─── Activity heatmap & streaks ───────────────────────────────────────────────
+
+/** Local calendar-day key, so the grid matches the user's timezone. */
+function localDateKey(date) {
+  const y   = date.getFullYear();
+  const m   = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function pluralDays(n) {
+  return `${n} day${n === 1 ? '' : 's'}`;
+}
+
+/** Deterministic presentation streaks. Visible French badge labels this mode. */
+function buildDemoActivity() {
+  // Sparse streaks: 3 active, break 6, 2 active, break 8, ..., 2 active, break 5
+  const runs      = [3, 6, 2, 8, 2, 9, 2, 6, 2, 5];
+  const intensity = [1, 2, 6, 3, 5, 1, 4, 6, 2, 3, 6];
+  const map       = {};
+  const today     = new Date();
+  let day         = 0;
+  let runIndex    = 0;
+  let intensityAt = 0;
+
+  while (day < 91) {
+    const runInCycle = runIndex % runs.length;
+    const length = runs[runInCycle];
+    const active = runInCycle % 2 === 0;
+    for (let i = 0; i < length && day < 91; i++, day++) {
+      if (!active) continue;
+      const d = new Date(today);
+      d.setDate(today.getDate() - (90 - day));
+      map[localDateKey(d)] = intensity[intensityAt % intensity.length];
+      intensityAt++;
+    }
+    runIndex++;
+  }
+
+  return map;
+}
+
+/** Current and longest streaks from whichever map the heatmap is showing. */
+function renderStreaks(activityMap, today) {
+  const currentEl = document.getElementById('streak-current');
+  const longestEl = document.getElementById('streak-longest');
+  if (!currentEl || !longestEl) return;
+
+  let current = 0;
+  const cursor = new Date(today);
+  while (activityMap[localDateKey(cursor)] > 0) {
+    current++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  let longest = 0;
+  let run     = 0;
+  for (let i = 90; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    if (activityMap[localDateKey(d)] > 0) {
+      run++;
+      longest = Math.max(longest, run);
+    } else {
+      run = 0;
+    }
+  }
+
+  currentEl.textContent = pluralDays(current);
+  longestEl.textContent = pluralDays(longest);
+}
 
 function renderHeatmap() {
   const container = document.getElementById('heatmap-grid');
   if (!container) return;
 
-  // Build a map: YYYY-MM-DD -> count
-  const activityMap = {};
-  judgments.forEach(j => {
-    const day = new Date(j.timestamp).toISOString().split('T')[0];
-    activityMap[day] = (activityMap[day] || 0) + 1;
-  });
+  // Demo mode is opt-in and visibly labeled; real mode uses saved judgments.
+  const activityMap = demoActivity ? buildDemoActivity() : {};
+  if (!demoActivity) {
+    judgments.forEach(j => {
+      const d = new Date(j.timestamp);
+      if (Number.isNaN(d.getTime())) return;
+      const key = localDateKey(d);
+      activityMap[key] = (activityMap[key] || 0) + 1;
+    });
+  }
 
   // Generate 91 days (13 weeks) ending today
   const cells = 91;
@@ -368,20 +455,47 @@ function renderHeatmap() {
   for (let i = cells - 1; i >= 0; i--) {
     const d   = new Date(today);
     d.setDate(today.getDate() - i);
-    const key = d.toISOString().split('T')[0];
+    const key = localDateKey(d);
     const cnt = activityMap[key] || 0;
     const lvl = cnt === 0 ? 0 : cnt === 1 ? 1 : cnt <= 3 ? 2 : cnt <= 5 ? 3 : 4;
 
     const cell = document.createElement('div');
-    cell.className = `heatmap-cell${lvl > 0 ? ` level-${lvl}` : ''}`;
-    cell.title     = `${key}: ${cnt} judgment${cnt !== 1 ? 's' : ''}`;
+    cell.className = `heatmap-cell${lvl > 0 ? ` level-${lvl}` : ''}${demoActivity && lvl > 0 ? ' demo' : ''}`;
+    cell.title     = `${key}: ${cnt} judgment${cnt !== 1 ? 's' : ''}${demoActivity ? ' (démo)' : ''}`;
     container.appendChild(cell);
   }
+
+  renderStreaks(activityMap, today);
+}
+
+function setDemoActivity(enabled) {
+  demoActivity = enabled;
+  document.getElementById('demo-badge')?.classList.toggle('hidden', !enabled);
+  document.getElementById('heatmap-legend')?.classList.toggle('demo', enabled);
+
+  const btn = document.getElementById('demo-streaks-btn');
+  if (btn) btn.textContent = enabled ? 'Voir l’activité réelle' : 'Voir les séries démo';
+
+  renderHeatmap();
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
-if (Auth.requireLogin()) {
+(async function initDashboard() {
+  if (!Auth.requireLogin()) return;
+
+  try {
+    stats = await Api.get('/api/stats/');
+  } catch (err) {
+    showToast(`Could not load statistics: ${err.message}`, 'error');
+  }
+
+  try {
+    judgments = await fetchAllJudgments();
+  } catch (err) {
+    showToast(`Could not load history: ${err.message}`, 'error');
+  }
+
   renderStats();
   initScoreChart(7);
   initCategoryChart();
@@ -390,4 +504,9 @@ if (Auth.requireLogin()) {
   renderCommonProblems();
   renderInsights();
   renderHeatmap();
-}
+
+  document.getElementById('demo-streaks-btn')?.addEventListener('click', () => {
+    setDemoActivity(!demoActivity);
+  });
+  if (new URLSearchParams(location.search).has('demo')) setDemoActivity(true);
+})();

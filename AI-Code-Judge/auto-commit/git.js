@@ -50,10 +50,13 @@ function stageFile(repoPath, filePath) {
 }
 
 /**
- * Create a commit and return the commit hash.
+ * Create a commit limited to a single path and return the commit hash.
+ * The pathspec keeps unrelated staged changes out of the auto-commit.
  */
-function createCommit(repoPath, message) {
-  const { code, stderr } = run(`git commit -m "${message.replace(/"/g, '\\"')}"`, repoPath);
+function createCommit(repoPath, message, relPath) {
+  const safeMessage = message.replace(/"/g, '\\"');
+  const safePath    = relPath.replace(/"/g, '\\"');
+  const { code, stderr } = run(`git commit -m "${safeMessage}" -- "${safePath}"`, repoPath);
   if (code !== 0) {
     // "nothing to commit" is not a real error
     if (stderr.includes('nothing to commit') || stderr.includes('nothing added')) {
